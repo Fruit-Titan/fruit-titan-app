@@ -919,7 +919,8 @@
     .top-prize-val { font-size: 10px; font-weight: 900; color: #00f0ff; font-family: ui-monospace, monospace; direction: ltr; white-space: nowrap; }
 
     .top-podium-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; flex-shrink: 0; }
-    .top-podium-slot { background: linear-gradient(160deg, rgba(14, 34, 74, 0.92), rgba(4, 12, 28, 0.98)); border: 1px solid rgba(0, 240, 255, 0.28); border-radius: 18px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+    .top-podium-slot { background: linear-gradient(160deg, rgba(14, 34, 74, 0.92), rgba(4, 12, 28, 0.98)); border: 1px solid rgba(0, 240, 255, 0.28); border-radius: 18px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; transition: transform 0.15s ease, border-color 0.2s ease; }
+    .top-podium-slot:active { transform: scale(0.96); }
     .top-podium-slot.podium-1 { border-color: #facc15; box-shadow: 0 0 20px rgba(250, 204, 21, 0.28); background: linear-gradient(165deg, rgba(69, 48, 7, 0.55), rgba(6, 16, 38, 0.96)); }
     .top-podium-slot.podium-2 { border-color: #cbd5e1; }
     .top-podium-slot.podium-3 { border-color: #d97706; }
@@ -929,7 +930,8 @@
     .top-podium-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     .top-leaders-list { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
-    .top-leader-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 17px; background: linear-gradient(145deg, rgba(12, 30, 66, 0.9), rgba(5, 14, 34, 0.96)); border: 1px solid rgba(0, 240, 255, 0.26); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.48); }
+    .top-leader-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 17px; background: linear-gradient(145deg, rgba(12, 30, 66, 0.9), rgba(5, 14, 34, 0.96)); border: 1px solid rgba(0, 240, 255, 0.26); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.48); transition: transform 0.15s ease, border-color 0.2s ease; }
+    .top-leader-card:active { transform: scale(0.98); border-color: #00f0ff; }
     .top-leader-card.rank-1 { border-color: #facc15; box-shadow: 0 0 18px rgba(250, 204, 21, 0.28); }
     .top-leader-card.rank-2 { border-color: #cbd5e1; }
     .top-leader-card.rank-3 { border-color: #d97706; }
@@ -2555,6 +2557,50 @@
       minsEl.innerText = String(mins).padStart(2, '0');
     }
 
+    function openContestantTelegramProfile(encodedPayload) {
+      playSoundFX('click');
+      try {
+        const item = JSON.parse(decodeURIComponent(encodedPayload));
+        const cleanUsername = String(item?.username || '').replace(/^@+/, '').trim();
+        const rawUid = String(item?.uid || '').trim();
+        const isNumericUid = /^\d+$/.test(rawUid);
+
+        if (cleanUsername) {
+          const profileUrl = `https://t.me/${cleanUsername}`;
+          if (tg?.openTelegramLink) {
+            tg.openTelegramLink(profileUrl);
+          } else {
+            window.open(profileUrl, '_blank');
+          }
+          return;
+        }
+
+        if (isNumericUid) {
+          const deepLink = `tg://user?id=${rawUid}`;
+          if (tg?.openTelegramLink) {
+            tg.openTelegramLink(deepLink);
+          } else {
+            window.location.href = deepLink;
+          }
+          return;
+        }
+
+        showCyberToast(
+          curLang === 'ar'
+            ? '⚠️ لا يتوفر رابط مباشر لهذا الحساب'
+            : (curLang === 'ru' ? '⚠️ Прямая ссылка недоступна' : '⚠️ Direct Telegram link unavailable for this user'),
+          true
+        );
+      } catch (e) {
+        showCyberToast(
+          curLang === 'ar'
+            ? '⚠️ تعذر فتح الحساب'
+            : (curLang === 'ru' ? '⚠️ Не удалось открыть профиль' : '⚠️ Could not open profile'),
+          true
+        );
+      }
+    }
+
     function renderTop20Leaders() {
       const podiumEl = document.getElementById('top-podium-container');
       const container = document.getElementById('top-20-leaders-container');
@@ -2587,14 +2633,15 @@
           const nameTxt = slot.item.firstName || 'Miner';
           const handleTxt = slot.item.username ? `@${slot.item.username}` : `ID: ${slot.item.uid}`;
           const initials = nameTxt.trim().charAt(0).toUpperCase() || 'U';
-          const isRealUid = slot.item.uid && !String(slot.item.uid).startsWith('slot_');
+          const isRealUid = slot.item.uid && !String(slot.item.uid).startsWith('slot_') && !String(slot.item.uid).startsWith('admin_ref_');
           const imgSrc = slot.item.photoUrl || (isRealUid ? `${BOT_BASE_URL}/api/avatar?uid=${encodeURIComponent(slot.item.uid)}` : '');
           const avatarContent = imgSrc
             ? `<img src="${imgSrc}" alt="${nameTxt}" onerror="this.style.display='none'; this.parentElement.innerText='${initials}';">`
             : initials;
+          const payload = encodeURIComponent(JSON.stringify({ uid: slot.item.uid, username: slot.item.username || '' }));
 
           return `
-            <div class="top-podium-slot ${slot.cls}">
+            <div class="top-podium-slot ${slot.cls}" style="cursor:pointer;" onclick="openContestantTelegramProfile('${payload}')">
               <div class="top-prize-rank">${slot.medal} #${slot.rank}</div>
               <div class="top-podium-avatar">${avatarContent}</div>
               <div class="top-leader-name" style="width:100%;">${nameTxt}</div>
@@ -2613,15 +2660,16 @@
         const nameTxt = item.firstName || 'Miner';
         const handleTxt = item.username ? `@${item.username}` : `ID: ${item.uid}`;
         const initials = nameTxt.trim().charAt(0).toUpperCase() || 'U';
-        const isRealUid = item.uid && !String(item.uid).startsWith('slot_');
+        const isRealUid = item.uid && !String(item.uid).startsWith('slot_') && !String(item.uid).startsWith('admin_ref_');
         const imgSrc = item.photoUrl || (isRealUid ? `${BOT_BASE_URL}/api/avatar?uid=${encodeURIComponent(item.uid)}` : '');
         const avatarContent = imgSrc
           ? `<img src="${imgSrc}" alt="${nameTxt}" onerror="this.style.display='none'; this.parentElement.innerText='${initials}';">`
           : initials;
         const prizeTag = prizeByRank[rank] ? ` • <span style="color:#34d399;">${prizeByRank[rank]}</span>` : '';
+        const payload = encodeURIComponent(JSON.stringify({ uid: item.uid, username: item.username || '' }));
 
         return `
-          <div class="top-leader-card ${rankClass}">
+          <div class="top-leader-card ${rankClass}" style="cursor:pointer;" onclick="openContestantTelegramProfile('${payload}')">
             <div class="top-leader-left">
               <div class="top-rank-badge">${medal}</div>
               <div class="top-avatar-circle">${avatarContent}</div>
